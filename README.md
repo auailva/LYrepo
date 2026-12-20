@@ -62,9 +62,16 @@
 
 > 上游 Cabbird 的 manifest schema 目前不接受 `conflicts` 字段（那是 CarolBcsi 分支的扩展），为保证上游也能正常加载，本插件 manifest 没有写入 `conflicts`，需要手动停用上述插件。与 `wz.trial-kibo` 同时使用时，奇波皮肤/属性可能互相覆盖，建议只保留一处修改。
 
+### 兼容性与版本说明
+
+- **目标宿主**：Cabbird **1.6.0**（游戏 build `ap-1.0.1.1` 已验证可加载范围），最低要求 Cabbird 1.6.0。
+- 仓库内 `third_party/cabbird-sdk` 的接口头已**对齐到 Cabbird v1.6.0 发布版**。
+- **1.0.1 修复**：1.0.0 误用了比 1.6.0 更新的开发分支头文件，`CabbirdUiServiceV1` 多出 4 个可选函数指针（SDK 里 496 字节，而宿主 1.6.0 只有 464 字节），插件加载时 `struct_size < sizeof(*ui)` 校验失败，被宿主判为「等待服务」，启用后报 `plugin is not runnable after enable operation`（运行日志为 `ABI v1 plugin waiting for service: ap.appearance-studio`）。1.0.1 起 `ui.h` 与 v1.6.0 一致并移除了未使用的 `combo` 要求，同时把加载阶段非「服务缺失」的失败改为 `FAILED` 并写入日志，便于排查。
+- `tests/host_smoke.cpp` 用 `static_assert` 固定了 v1.6.0 各服务结构体大小，并模拟宿主完整跑通 `on_load → on_start → on_update → on_draw → on_stop`。以后升级 Cabbird 版本时，请先把 SDK 头对齐到新的发布标签，再同步更新这些基线大小。
+
 ## 构建
 
-仓库自带固定版本的公开 SDK 头文件（`third_party/cabbird-sdk/include/cabbird/sdk`，取自 Cabbird 及 CarolBcsi 分支的同一份接口）、3 个内置辅助头（`plugin_support/feature_hotkeys.hpp`、`spatial.hpp`、`entity_position.hpp`）与 `nlohmann/json 3.11.3`，克隆后即可构建。
+仓库自带固定版本的公开 SDK 头文件（`third_party/cabbird-sdk/include/cabbird/sdk`，**对齐 Cabbird v1.6.0 发布版**）、3 个内置辅助头（`plugin_support/feature_hotkeys.hpp`、`spatial.hpp`、`entity_position.hpp`）与 `nlohmann/json 3.11.3`，克隆后即可构建。
 
 ### 方式一：Visual Studio 2022（推荐，正式发布用）
 
@@ -87,7 +94,7 @@ cmake --build build --config RelWithDebInfo
 
 ```powershell
 ./tools/package.ps1 -Repository auailva/LYrepo -ToolsDirectory C:/path/to/cabbird-tools
-# 产物：dist/ap.appearance-studio-1.0.0.zip 与 dist/pluginmaster.json
+# 产物：dist/ap.appearance-studio-1.0.1.zip 与 dist/pluginmaster.json
 ```
 
 ### 方式二：便携 Zig（无需 Visual Studio）
@@ -156,6 +163,7 @@ CabbirdAppearanceStudio/
 ├─ third_party/cabbird-sdk/ · nlohmann/       # 固定版本的公共 SDK 头与 JSON 库
 ├─ tools/                                     # package.ps1、build-zig.sh、run-tests.sh 等
 ├─ tests/settings_test.cpp                    # 配置编解码 / 迁移 / 方案校验单测
+├─ tests/host_smoke.cpp                       # 模拟 v1.6.0 宿主的加载/启动/绘制/停止冒烟测试
 ├─ pluginmaster.json                          # 第三方插件源条目示例
 ├─ NOTICE · LICENSE
 └─ dist/AppearanceStudio/                     # 已构建的插件包（Zig 预览构建）
@@ -167,7 +175,7 @@ CabbirdAppearanceStudio/
 tools/run-tests.sh
 ```
 
-包含：配置 v1–v4 迁移与方案编解码单测、本地化 key/占位符检查、加载 `plugin.dll` 并调用 `CabbirdPluginEntryV1` 验证导出与身份字段的冒烟测试。游戏内行为仍需在 Windows + 游戏客户端环境中实测。
+包含：配置 v1–v4 迁移与方案编解码单测、本地化 key/占位符检查、加载 `plugin.dll` 并调用 `CabbirdPluginEntryV1` 验证导出与身份字段的冒烟测试，以及用模拟 Cabbird v1.6.0 宿主（按发布版 ABI 大小构造各服务表）驱动 `on_load / on_start / on_update / on_draw / on_stop` 的加载冒烟测试。游戏内行为仍需在 Windows + 游戏客户端环境中实测。
 
 ## 许可
 

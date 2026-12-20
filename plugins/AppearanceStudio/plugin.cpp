@@ -504,21 +504,25 @@ CabbirdStatusV1 LoadInternal(const CabbirdHostApiV1* host,void** output,Appearan
            !c->lifecycle||c->lifecycle->struct_size<sizeof(*c->lifecycle)||!c->lifecycle->register_stop_cleanup||!c->lifecycle->unregister_stop_cleanup||
            !c->config||c->config->struct_size<sizeof(*c->config)||!c->config->register_schema||!c->config->read||!c->config->write_atomic||
            !c->scheduler||c->scheduler->struct_size<sizeof(*c->scheduler)||!c->scheduler->schedule||!c->storage||c->storage->struct_size<sizeof(*c->storage)||!c->storage->read||!c->storage->write_atomic)return Failure();
-        if(shared&&(!c->windows->set_open||!c->ui->combo||!c->ui->button_selected||!c->ui->same_line||
+        if(shared&&(!c->windows->set_open||!c->ui->button_selected||!c->ui->same_line||
             !c->ui->text_wrapped||!c->ui->slider_float))return Failure();
         const auto profile=LoadProfile(services,"compatibility.profile.json",{"ap","GameAssembly.dll","il2cpp","appearance-dorm-v1"});
-        if(!profile){Log(*c,profile.error());return Failure();}
+        if(!profile){Log(*c,"load: compatibility profile rejected: "+profile.error());return Failure(CABBIRD_STATUS_V1_FAILED);}
         std::map<std::string,int,std::less<>> compatibility;
         for(const auto* key:{"dormSceneAck","dormExcludeCommand1","dormExcludeCommand2","dormDefaultLoading"})compatibility.emplace(key,profile.value().Value(key,65536,1));
         c->runtime.Configure(c->il2cpp,c->hooks,std::move(compatibility));
         const auto schema=Schema().dump();CabbirdGenerationHandleV1 registration{};
-        auto status=c->config->register_schema(c->config->user,StringView(kConfigId),kConfigVersion,{reinterpret_cast<const std::uint8_t*>(schema.data()),schema.size()},&registration);if(!Succeeded(status))return status;
+        auto status=c->config->register_schema(c->config->user,StringView(kConfigId),kConfigVersion,{reinterpret_cast<const std::uint8_t*>(schema.data()),schema.size()},&registration);
+        if(!Succeeded(status)){Log(*c,"load: config schema registration failed: "+std::to_string(status.code));return status;}
         c->save.Bind(host,c->config,kConfigId,kConfigVersion);
         std::uint32_t version{};std::size_t size{};status=c->config->read(c->config->user,StringView(kConfigId),&version,{nullptr,0},&size);
         if(status.code!=CABBIRD_STATUS_V1_NOT_FOUND){
-            if(!Succeeded(status)||version<1||version>kConfigVersion||!size||size>1024*1024)return Failure();
+            if(!Succeeded(status)||version<1||version>kConfigVersion||!size||size>1024*1024){Log(*c,"load: stored settings header is invalid");return Failure(CABBIRD_STATUS_V1_FAILED);}
             std::string source(size,'\0');status=c->config->read(c->config->user,StringView(kConfigId),&version,{reinterpret_cast<std::uint8_t*>(source.data()),source.size()},&size);
-            if(!Succeeded(status)||version<1||version>kConfigVersion||size>source.size())return Failure();source.resize(size);c->settings=Decode(Json::parse(source),version);
+            if(!Succeeded(status)||version<1||version>kConfigVersion||size>source.size()){Log(*c,"load: stored settings could not be read");return Failure(CABBIRD_STATUS_V1_FAILED);}
+            source.resize(size);
+            try{c->settings=Decode(Json::parse(source),version);}
+            catch(const std::exception& e){Log(*c,std::string("load: stored settings were rejected: ")+e.what());return Failure(CABBIRD_STATUS_V1_FAILED);}
         }
         c->saved=c->settings;
         c->effective=c->settings.values;std::memcpy(c->record_file_input.data(),c->settings.file.data(),c->settings.file.size());
@@ -543,10 +547,11 @@ CabbirdStatusV1 LoadInternal(const CabbirdHostApiV1* host,void** output,Appearan
                 state->next_tick=0;
             },{}});
         }
-        status=c->hotkeys.Bind(host,c->text,std::move(entries));if(!Succeeded(status))return status;
+        status=c->hotkeys.Bind(host,c->text,std::move(entries));
+        if(!Succeeded(status)){Log(*c,"load: feature hotkeys could not be bound: "+std::to_string(status.code));return status;}
         if(version&&version<kConfigVersion){
             if(shared)c->migrationPending=true;
-            else if(!c->save.Queue(Encode(c->settings).dump()))return Failure();
+            else if(!c->save.Queue(Encode(c->settings).dump())){Log(*c,"load: settings migration could not be queued");return Failure(CABBIRD_STATUS_V1_FAILED);}
         }
         *output=c.release();return Ok();
     }catch(...){return Failure(CABBIRD_STATUS_V1_FAILED);}

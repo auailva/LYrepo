@@ -30,3 +30,17 @@ if [[ -f dist/AppearanceStudio/plugin.dll ]]; then
 else
     echo "dist/AppearanceStudio/plugin.dll not built; run tools/build-zig.sh first"
 fi
+
+echo "== host load smoke test (mock Cabbird v1.6.0 services)"
+if [[ -f dist/AppearanceStudio/plugin.dll ]]; then
+    if [[ -n "${ZIG:-}" && -x "$ZIG" ]]; then
+        "$ZIG" c++ -target x86_64-windows-gnu -std=c++20 -O1 \
+            -I third_party/cabbird-sdk/include -I third_party \
+            -o .build/host_smoke.exe tests/host_smoke.cpp 2>/dev/null
+        ./.build/host_smoke.exe dist/AppearanceStudio
+    else
+        echo "zig not found; skipping host_smoke build"
+    fi
+else
+    echo "dist/AppearanceStudio/plugin.dll not built; skipping host_smoke"
+fi
