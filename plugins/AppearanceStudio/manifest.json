@@ -2,10 +2,10 @@
   "schemaVersion": 2,
   "id": "ap.appearance-studio",
   "name": "Appearance Studio",
-  "description": "Local wardrobe, hero and kibo skins, dorm backgrounds, trial heroes, appearance presets and random dorm looks. Disable cabbird.appearance-tools, carolbicsi.appearance-suite, cabbird.dorm-outfit, cabbird.special-dorm-outfit, cabbird.model-swap and cabbird.parts-hide before enabling.",
+  "description": "Local wardrobe, hero and kibo skins, dorm backgrounds, appearance presets and random dorm looks. Disable cabbird.appearance-tools, carolbicsi.appearance-suite, cabbird.dorm-outfit, cabbird.special-dorm-outfit, cabbird.model-swap and cabbird.parts-hide before enabling.",
   "author": "Cabbird / CarolBicsi / DayDreamerDD",
   "license": "AGPL-3.0-only",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "entry": "plugin.dll",
   "api": {
     "major": 1,

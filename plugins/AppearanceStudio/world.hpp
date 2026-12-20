@@ -17,8 +17,6 @@ std::string SaveSelections();
 // Capture on the Game thread; the returned JSON contains only native values.
 // Actual unique pet-skin catalog count; unknown counts are omitted.
 std::string SkinSnapshot();
-// Current hero store, original owned GUID snapshot, and injected virtual records.
-std::string HeroSnapshot();
 // Game-thread bridge to the native kibo.skins.cfg document; performs no IO.
 bool ExportSkinRecords(std::string& document, std::string& error);
 bool ImportSkinRecords(std::string_view document, std::string& error);

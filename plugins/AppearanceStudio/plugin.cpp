@@ -60,7 +60,7 @@ struct Context : AppearancePanel {
     // preset_notice are guarded by mutex; the atomics are read by Render.
     struct PendingPreset{int index{-1};int stage{};std::array<std::uint32_t,kKeys.size()> backupValues{};std::string backupRecords;};
     PendingPreset pendingPreset;
-    std::array<bool,5> disable_failed{}; // Game only: a stage-1 switch-off was refused
+    std::array<bool,kKeys.size()> disable_failed{}; // Game only: a stage-1 switch-off was refused
     std::string preset_name_arg,preset_error,preset_notice;
     std::array<char,128> preset_name_input{};
     std::atomic<int> preset_target{-1};
@@ -239,12 +239,12 @@ CabbirdStatusV1 CABBIRD_CALL GameTick(void* raw,const CabbirdIl2CppApiV2* api)no
                 // A selection-backed feature refused to switch off; stop here
                 // instead of waiting for it forever.
                 bool blocked=false;
-                for(std::size_t i=0;i<5;++i)if(c.disable_failed[i])blocked=true;
+                for(std::size_t i=0;i<kKeys.size();++i)if(c.disable_failed[i])blocked=true;
                 if(blocked){
                     c.effective=c.settings.values;c.pendingPreset={};c.disable_failed.fill(false);
                     c.preset_error=c.text.Text("preset.blocked","A current appearance feature could not be switched off; try again in a moment");
                     c.preset_applying.store(false,std::memory_order_release);
-                }else if(c.applied[0]==0&&c.applied[1]==0&&c.applied[2]==0&&c.applied[3]==0&&c.applied[4]==0){
+                }else if(std::all_of(c.applied.begin(),c.applied.end(),[](std::uint32_t value){return value==0;})){
                     const auto index=static_cast<std::size_t>(c.pendingPreset.index);
                     if(c.pendingPreset.index<0||index>=c.settings.presets.size()){
                         c.effective=c.settings.values;c.pendingPreset={};
@@ -304,16 +304,15 @@ CabbirdStatusV1 CABBIRD_CALL GameTick(void* raw,const CabbirdIl2CppApiV2* api)no
                 c.next_tick=0;c.action_error.clear();
             }
         }
-        // Configure trial attributes before enabling local records.
-        constexpr std::array<std::size_t,11> order{5,6,7,8,9,10,0,1,2,3,4};
+        constexpr std::array<std::size_t,4> order{0,1,2,3};
         for(const auto i:order){
             if(c.applied[i]==desired.values[i])continue;
             if(appearance::world::Set(kKeys[i],desired.values[i],detail)){
-                c.applied[i]=desired.values[i];if(i<5)c.disable_failed[i]=false;std::scoped_lock lock(c.mutex);c.errors[i].clear();
+                c.applied[i]=desired.values[i];c.disable_failed[i]=false;std::scoped_lock lock(c.mutex);c.errors[i].clear();
             }else{
                 Diagnostic(c,detail);std::scoped_lock lock(c.mutex);
                 c.errors[i]=c.text.Text("error.feature","This setting is unavailable in the current game state");
-                if(i<5&&desired.values[i]==0)c.disable_failed[i]=true;
+                if(desired.values[i]==0)c.disable_failed[i]=true;
                 // Keep the requested value so the next Game tick retries after readiness or cleanup recovers.
             }
         }
@@ -333,7 +332,7 @@ CabbirdStatusV1 CABBIRD_CALL GameTick(void* raw,const CabbirdIl2CppApiV2* api)no
             std::scoped_lock lock(c.mutex);c.action_error=c.text.Text("error.operation","This operation is unavailable in the current game state");
         }
         appearance::world::Tick();
-        for(std::size_t i=0;i<kKeys.size();++i)if(c.applied[i]&&!IsTrialSetting(i)){
+        for(std::size_t i=0;i<kKeys.size();++i)if(c.applied[i]){
             const auto reason=appearance::world::Reason(kKeys[i]);
             if(reason!=c.feature_diagnostics[i]){c.feature_diagnostics[i]=reason;Log(c,reason);}
             if(c.applied[i]==desired.values[i]){std::scoped_lock lock(c.mutex);c.errors[i]=reason.empty()?std::string{}:c.text.Text("error.feature","This setting is unavailable in the current game state");}
@@ -374,7 +373,7 @@ void CABBIRD_CALL Update(void* raw,double)noexcept{
             c.effective=c.settings.values;
             // Stage 1 of a preset application: request the selection-backed
             // native features to switch off before their selections are swapped.
-            if(c.pendingPreset.stage==1)for(std::size_t i=0;i<5;++i)c.effective[i]=0;
+            if(c.pendingPreset.stage==1)for(std::size_t i=0;i<kKeys.size();++i)c.effective[i]=0;
         }
         // Input runs every Game callback, including when all feature toggles are off.
         static_cast<void>(c.hotkeys.Update());
@@ -454,8 +453,9 @@ void CABBIRD_CALL Draw(void* raw,const CabbirdUiServiceV1*)noexcept{
             if(!c.runtime_error.empty())cabbird::plugins::appearance_ui::Wrapped(c.ui,StringView(c.runtime_error));
             for(std::size_t i=0;i<kKeys.size();++i){
                 const auto label=c.text.Text(kLabelKeys[i],kLabels[i]);
-                if(IsTrialSetting(i)){if(c.ui->input_uint32(c.ui->user,StringView(label),&c.settings.values[i],1,5))c.errors[i].clear();c.settings.values[i]=std::clamp(c.settings.values[i],kMinimum[i],kMaximum[i]);}
-                else{int value=c.settings.values[i]!=0;if(c.ui->checkbox(c.ui->user,StringView(label),&value))c.errors[i].clear();c.settings.values[i]=value;}
+                int value=c.settings.values[i]!=0;
+                if(c.ui->checkbox(c.ui->user,StringView(label),&value))c.errors[i].clear();
+                c.settings.values[i]=value;
                 if(!c.errors[i].empty())cabbird::plugins::appearance_ui::Wrapped(c.ui,StringView(c.errors[i]));
             }
             c.ui->separator(c.ui->user);
@@ -527,7 +527,7 @@ CabbirdStatusV1 LoadInternal(const CabbirdHostApiV1* host,void** output,Appearan
         c->saved=c->settings;
         c->effective=c->settings.values;std::memcpy(c->record_file_input.data(),c->settings.file.data(),c->settings.file.size());
         auto* state=c.get();std::vector<cabbird::plugins::FeatureHotkeys::Entry> entries;
-        for(const std::size_t i:{0u,1u,2u,3u,4u,8u,9u,10u}) {
+        for(std::size_t i=0;i<kKeys.size();++i) {
             entries.push_back({std::string("appearance.")+kLabelKeys[i],kLabelKeys[i],kLabels[i],
                 [state,i]{std::scoped_lock lock(state->mutex);return state->settings.values[i]!=0;},
                 [state,i](bool value,bool transient){std::scoped_lock lock(state->mutex);if(state->pendingPreset.stage!=0)return;state->effective[i]=value;if(!transient){state->settings.values[i]=value;state->errors[i].clear();PersistLocked(*state);}if(state->effective[i]!=state->applied[i])state->next_tick=0;}, {}, {}});

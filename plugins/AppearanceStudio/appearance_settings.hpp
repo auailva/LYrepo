@@ -8,24 +8,29 @@
 
 namespace cabbird::plugins::appearance::settings {
 using Json = nlohmann::json;
-inline constexpr std::uint32_t kMaxLevel = 100, kMaxRank = 12, kMaxGrade = 6;
-inline constexpr std::uint32_t kDefaultLevel = 80, kDefaultRank = 7, kDefaultGrade = 6;
-inline constexpr std::array<const char*, 11> kKeys{
-    "unlockWardrobe", "unlockHeroSkins", "unlockPetSkins", "unlockDormSkins", "unlockAllHeroes",
-    "heroLevel", "heroRank", "heroGrade", "heroMaxLevel", "heroMaxRank", "heroMaxTuning"};
-inline constexpr std::array<const char*, 11> kLabelKeys{
-    "wardrobe", "hero-skins", "pet-skins", "dorm", "trial-heroes", "level", "rank", "grade", "max-level", "max-rank", "max-tuning"};
-inline constexpr std::array<const char*, 11> kLabels{
-    "Player wardrobe", "Character skins", "Kibo skins", "Dorm backgrounds", "Trial all characters",
-    "Level", "Talent rank", "Tuning", "Max character level (affects attributes; safety not guaranteed)",
-    "Max character talent rank", "Max character tuning (visual only, no effects)"};
-inline constexpr std::array<std::uint32_t, 11> kMinimum{0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0};
-inline constexpr std::array<std::uint32_t, 11> kMaximum{1, 1, 1, 1, 1, kMaxLevel, kMaxRank, kMaxGrade, 1, 1, 1};
+// Only the four local appearance switches remain. Trial heroes and the
+// level/rank/tuning overlays were removed in config version 5; old documents
+// are still decoded and migrated by keeping the first four slots.
+inline constexpr std::array<const char*, 4> kKeys{
+    "unlockWardrobe", "unlockHeroSkins", "unlockPetSkins", "unlockDormSkins"};
+inline constexpr std::array<const char*, 4> kLabelKeys{
+    "wardrobe", "hero-skins", "pet-skins", "dorm"};
+inline constexpr std::array<const char*, 4> kLabels{
+    "Player wardrobe", "Character skins", "Kibo skins", "Dorm backgrounds"};
+inline constexpr std::array<std::uint32_t, 4> kMinimum{0, 0, 0, 0};
+inline constexpr std::array<std::uint32_t, 4> kMaximum{1, 1, 1, 1};
 inline constexpr const char* kConfigId = "appearance-settings-v1";
-inline constexpr std::uint32_t kConfigVersion = 4;
-inline constexpr bool IsTrialSetting(std::size_t index) { return index >= 5 && index <= 7; }
+inline constexpr std::uint32_t kConfigVersion = 5;
 
-// Appearance presets: named snapshots of the feature switches, the local
+// Retired switch layout used by config versions 1-4 (and by v4 presets):
+// 0-3 the four switches, 4 trial heroes, 5-7 trial level/rank/grade,
+// 8-10 max level / max rank / max tuning. Only slots 0-3 survive migration.
+inline constexpr std::size_t kLegacySlots = 11;
+inline constexpr std::array<std::uint32_t, kLegacySlots> kLegacyMinimum{0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0};
+inline constexpr std::array<std::uint32_t, kLegacySlots> kLegacyMaximum{1, 1, 1, 1, 1, 100, 12, 6, 1, 1, 1};
+inline constexpr std::uint32_t kLegacyMaxLevel = 100;
+
+// Appearance presets: named snapshots of the four feature switches, the local
 // wardrobe/skin/dorm selections and the trial attributes. The limits keep the
 // whole config document comfortably below the 1 MiB read cap in plugin.cpp.
 inline constexpr std::size_t kMaxPresets = 12;
@@ -35,13 +40,13 @@ inline constexpr std::size_t kMaxPresetBytes = 524288;
 
 struct Preset {
     std::string name;
-    std::array<std::uint32_t, kKeys.size()> values{0, 0, 0, 0, 0, kDefaultLevel, kDefaultRank, kDefaultGrade, 0, 0, 0};
+    std::array<std::uint32_t, kKeys.size()> values{};
     std::string records;
     bool operator==(const Preset&) const = default;
 };
 
 struct Settings {
-    std::array<std::uint32_t, kKeys.size()> values{0, 0, 0, 0, 0, kDefaultLevel, kDefaultRank, kDefaultGrade, 0, 0, 0};
+    std::array<std::uint32_t, kKeys.size()> values{};
     std::string records;
     std::string file{"skins.cfg"};
     std::vector<Preset> presets;
@@ -61,7 +66,9 @@ inline Json Encode(const Settings& settings) {
     return {{"values", settings.values}, {"records", settings.records}, {"file", settings.file}, {"presets", std::move(presets)}};
 }
 
-inline Preset DecodePreset(const Json& item) {
+// Decodes a preset and keeps its four switch slots. version <= 4 presets used
+// the retired 11-slot layout; both layouts are validated in full first.
+inline Preset DecodePreset(const Json& item, std::uint32_t version) {
     if (!item.is_object() || item.size() != 3 || !item.contains("name") || !item.contains("values") || !item.contains("records"))
         throw std::runtime_error("Invalid appearance preset entry");
     Preset preset;
@@ -72,35 +79,46 @@ inline Preset DecodePreset(const Json& item) {
         throw std::runtime_error("Invalid appearance preset name");
     if (preset.records.size() > kMaxPresetRecords)
         throw std::runtime_error("Invalid appearance preset records");
-    if (!values.is_array() || values.size() != kKeys.size())
+    const bool legacy = version < 5;
+    if (!values.is_array() || values.size() != (legacy ? kLegacySlots : kKeys.size()))
         throw std::runtime_error("Invalid appearance preset values");
     for (std::size_t i = 0; i < values.size(); ++i) {
-        if (!values[i].is_number_integer() || values[i] < kMinimum[i] || values[i] > kMaximum[i])
+        const auto minimum = legacy ? kLegacyMinimum[i] : kMinimum[i];
+        const auto maximum = legacy ? kLegacyMaximum[i] : kMaximum[i];
+        if (!values[i].is_number_integer() || values[i] < minimum || values[i] > maximum)
             throw std::runtime_error("Invalid appearance preset setting");
-        preset.values[i] = values[i].get<std::uint32_t>();
+        if (i < kKeys.size()) preset.values[i] = values[i].get<std::uint32_t>();
     }
     return preset;
 }
 
 inline Settings Decode(const Json& document, std::uint32_t version = kConfigVersion) {
     const auto& values = document.at("values");
-    const bool legacy = version == 1;
-    if (version < 1 || version > kConfigVersion || !values.is_array() || values.size() != (version == 2 ? 10 : kKeys.size()))
+    if (version < 1 || version > kConfigVersion || !values.is_array())
+        throw std::runtime_error("Invalid appearance settings version or size");
+    const bool legacy = version < 5;
+    const std::size_t expected = legacy ? (version == 2 ? 10 : kLegacySlots) : kKeys.size();
+    if (values.size() != expected)
         throw std::runtime_error("Invalid appearance settings version or size");
     Settings result;
     for (std::size_t i = 0; i < values.size(); ++i) {
-        const auto minimum = legacy ? (i == 5 ? 1u : 0u) : kMinimum[i];
-        const auto maximum = legacy ? (i == 5 ? kMaxLevel : i >= 6 && i <= 8 ? 6u : 1u) : kMaximum[i];
+        std::size_t target = i;
+        std::uint32_t minimum = legacy ? kLegacyMinimum[i] : kMinimum[i];
+        std::uint32_t maximum = legacy ? kLegacyMaximum[i] : kMaximum[i];
+        if (version == 1) {
+            // v1 had ten slots with a retired heroStar slot at index 7 that is
+            // dropped; newer slots past it shift down by one.
+            minimum = i == 5 ? 1u : 0u;
+            maximum = i == 5 ? kLegacyMaxLevel : i >= 6 && i <= 8 ? 6u : 1u;
+            if (i == 7) continue; // Remove only the retired heroStar slot.
+            target = i > 7 ? i - 1 : i;
+        }
         if (!values[i].is_number_integer() || values[i] < minimum || values[i] > maximum)
             throw std::runtime_error("Invalid appearance setting");
-        if (legacy && i == 7) continue; // Remove only the retired heroStar slot.
-        auto target = legacy && i > 7 ? i - 1 : i;
-        // v3 added the "max talent rank" toggle at index 9, shifting max tuning to 10.
-        if (version < 3 && target == 9) ++target;
-        result.values[target] = values[i].get<std::uint32_t>();
+        // Slots past the four switches belonged to removed features; their
+        // legacy values are validated above and then discarded.
+        if (target < kKeys.size()) result.values[target] = values[i].get<std::uint32_t>();
     }
-    // Native talent rows start at one; older releases allowed an unset zero.
-    if (legacy && result.values[6] == 0) result.values[6] = 1;
     result.records = document.at("records").get<std::string>();
     result.file = document.at("file").get<std::string>();
     if (result.file.empty() || result.file.size() >= 128 || result.file.find('\0') != std::string::npos || result.records.size() > 524288)
@@ -111,7 +129,7 @@ inline Settings Decode(const Json& document, std::uint32_t version = kConfigVers
             throw std::runtime_error("Invalid appearance preset list");
         std::size_t total{};
         for (const auto& item : presets) {
-            auto preset = DecodePreset(item);
+            auto preset = DecodePreset(item, version);
             for (const auto& existing : result.presets)
                 if (existing.name == preset.name) throw std::runtime_error("Duplicate appearance preset name");
             total += preset.records.size();

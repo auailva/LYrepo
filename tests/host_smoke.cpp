@@ -471,6 +471,10 @@ int main(int argc, char** argv) {
     if (!entry) { std::printf("FAIL: missing export %s\n", CABBIRD_PLUGIN_V1_ENTRY_NAME); return 1; }
 
     InitServices();
+    // A stored v4 document (11 slots, retired trial/tuning features included)
+    // must load cleanly and be migrated to the four-slot v5 layout on stop.
+    g_config_docs["appearance-settings-v1"] = {4,
+        R"({"values":[1,0,1,0,1,80,7,6,1,1,0],"records":"","file":"skins.cfg","presets":[]})"};
     CabbirdHostApiV1 host{};
     host.struct_size = sizeof(host);
     host.api_major = CABBIRD_PLUGIN_API_V1_MAJOR;
@@ -502,7 +506,7 @@ int main(int argc, char** argv) {
     }
     CHECK(g_config_schemas.find("appearance-settings-v1") != g_config_schemas.end());
     CHECK(g_config_schemas.find("feature-hotkeys") != g_config_schemas.end());
-    CHECK(g_config_schemas["appearance-settings-v1"] == 4);
+    CHECK(g_config_schemas["appearance-settings-v1"] == 5);
 
     status = descriptor.on_start(instance);
     std::printf("on_start -> %u (window=%s title=%s cleanup=%d ipc=%d)\n", status.code,
@@ -524,6 +528,15 @@ int main(int argc, char** argv) {
     CHECK(!g_window_registered);
     CHECK(!g_cleanup_registered);
     CHECK(!g_ipc_registered);
+    {
+        const auto migrated = g_config_docs["appearance-settings-v1"];
+        CHECK(migrated.version == 5);
+        try {
+            const auto doc = json::parse(migrated.text);
+            CHECK(doc.at("values").size() == 4);
+            CHECK(doc.at("values") == json::array({1, 0, 1, 0}));
+        } catch (...) { ++g_failures; std::printf("FAIL: migrated config is not valid JSON\n"); }
+    }
     descriptor.on_unload(instance);
 
     for (const auto& line : g_logs) {
