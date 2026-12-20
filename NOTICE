@@ -1,0 +1,59 @@
+Appearance Studio third-party notices
+=====================================
+
+Appearance Studio is distributed under the GNU Affero General Public License
+version 3 (AGPL-3.0-only). See LICENSE for the complete license text.
+
+Source attribution
+------------------
+
+The managed appearance behavior implemented in plugins/AppearanceStudio
+(wardrobe, hero and kibo skins, dorm outfits and backgrounds, local trial
+heroes and their attributes) originates from the Cabbird ecosystem:
+
+- CabbirdAP/Cabbird — plugin platform, public C ABI v1 SDK and built-in plugin
+  helper headers (third_party/cabbird-sdk, plugins/shared).
+  https://github.com/CabbirdAP/Cabbird (AGPL-3.0-only)
+- CarolBcsi/Cabbird plugins/AppearanceTools — the direct source of the plugin
+  implementation, itself a native port of managed appearance behavior from
+  CabbirdAP/Kibo and CarolBcsi/Kibo. Original credits: Cabbird / CarolBicsi /
+  DayDreamerDD.
+  https://github.com/CarolBcsi/Cabbird (AGPL-3.0-only)
+- DayDreamerDD — original author credited by AppearanceTools; ElainaAP and
+  This-is-an-AP-repository were used as feature references.
+  https://github.com/DayDreamerDD
+
+Appearance Studio additions (named appearance presets, preset hotkeys, dorm
+random/reset, config schema v4) are released under the same AGPL-3.0-only
+license.
+
+Bundled components
+------------------
+
+JSON for Modern C++ 3.11.3
+Copyright (c) 2013-2022 Niels Lohmann
+License: MIT
+Source: https://github.com/nlohmann/json/releases/tag/v3.11.3
+Bundled as the single header third_party/nlohmann/json.hpp.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Windows, Direct3D, Unity, IL2CPP and Azur Promilia are names or products of
+their respective owners. Game data and game artwork remain the property of
+their developer and publisher.
