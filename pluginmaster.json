@@ -1,0 +1,18 @@
+[
+  {
+    "Name": "Appearance Studio",
+    "InternalName": "ap.appearance-studio",
+    "Version": "1.0.0",
+    "Author": "Cabbird / CarolBicsi / DayDreamerDD",
+    "Punchline": "Local wardrobe, hero and kibo skins, dorm looks and appearance presets",
+    "Description": "Local wardrobe, hero and kibo skins, dorm backgrounds, trial heroes, appearance presets and random dorm looks. Disable cabbird.appearance-tools, carolbicsi.appearance-suite, cabbird.dorm-outfit, cabbird.special-dorm-outfit, cabbird.model-swap and cabbird.parts-hide before enabling.",
+    "Games": ["ap"],
+    "ApiMajor": 1,
+    "Tags": ["appearance", "wardrobe", "skins", "presets", "ui"],
+    "RepoUrl": "https://github.com/auailva/LYrepo",
+    "IconUrl": "",
+    "DownloadLinkInstall": "https://github.com/auailva/LYrepo/releases/download/v1.0.0/ap.appearance-studio-1.0.0.zip",
+    "DownloadLinkUpdate": "https://github.com/auailva/LYrepo/releases/download/v1.0.0/ap.appearance-studio-1.0.0.zip",
+    "AcceptsFeedback": true
+  }
+]
